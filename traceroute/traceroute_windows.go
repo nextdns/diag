@@ -46,7 +46,8 @@ func (t *Tracer) Trace(ctx context.Context, dest net.IP, c chan Hop) error {
 	defer wt.Close()
 
 	return t.traceWithFunc(ctx, cfg, c, func(ttl int, timeout time.Duration) (HopInfo, bool, error) {
-		return wt.probe(ctx, ttl, dest, timeout)
+		info, status, err := wt.probe(ctx, ttl, dest, timeout)
+		return info, status != windowsIPReqTimedOut && !windowsTTLExpired(status), err
 	})
 }
 
@@ -82,27 +83,27 @@ func (t *windowsTracer) Close() error {
 	return err
 }
 
-func (t *windowsTracer) probe(ctx context.Context, ttl int, dest net.IP, hopTimeout time.Duration) (HopInfo, bool, error) {
+func (t *windowsTracer) probe(ctx context.Context, ttl int, dest net.IP, hopTimeout time.Duration) (HopInfo, uint32, error) {
 	timeout, err := probeTimeout(ctx, hopTimeout)
 	if err != nil {
-		return HopInfo{}, false, err
+		return HopInfo{}, 0, err
 	}
 	opts := ipOptionInformation32{TTL: byte(ttl)}
 	switch t.family {
 	case 4:
 		reply, err := t.probeIPv4(dest, opts, timeout)
 		if err != nil {
-			return HopInfo{}, false, err
+			return HopInfo{}, 0, err
 		}
 		return parseWindowsIPv4Reply(reply)
 	case 6:
 		reply, err := t.probeIPv6(dest, opts, timeout)
 		if err != nil {
-			return HopInfo{}, false, err
+			return HopInfo{}, 0, err
 		}
 		return parseWindowsIPv6Reply(reply)
 	default:
-		return HopInfo{}, false, fmt.Errorf("unsupported family %d", t.family)
+		return HopInfo{}, 0, fmt.Errorf("unsupported family %d", t.family)
 	}
 }
 
@@ -266,4 +267,25 @@ func timeoutWindowsIPv6Reply() []byte {
 	reply := make([]byte, windowsIPv6ReplyPrefixSize)
 	binary.LittleEndian.PutUint32(reply[windowsIPv6StatusOffset:windowsIPv6StatusOffset+4], windowsIPReqTimedOut)
 	return reply
+}
+
+// Ping measures one ICMP echo round trip to the given address.
+func Ping(ctx context.Context, dest net.IP, timeout time.Duration) (time.Duration, error) {
+	family := traceFamily(dest)
+	wt, err := newWindowsTracer(family, DefaultPacketSize)
+	if err != nil {
+		return 0, err
+	}
+	defer wt.Close()
+	info, status, err := wt.probe(ctx, 64, dest, timeout)
+	if err != nil {
+		return 0, err
+	}
+	if status != windowsIPSuccess {
+		return 0, fmt.Errorf("ICMP echo status %d", status)
+	}
+	if !info.IP.Equal(dest) {
+		return 0, fmt.Errorf("unexpected ICMP echo peer %v", info.IP)
+	}
+	return info.RTT, nil
 }

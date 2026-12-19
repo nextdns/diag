@@ -14,7 +14,7 @@ func TestParseWindowsIPv4Reply(t *testing.T) {
 	binary.LittleEndian.PutUint32(reply[4:8], windowsIPTTLExpiredTransit)
 	binary.LittleEndian.PutUint32(reply[8:12], 17)
 
-	info, last, err := parseWindowsIPv4Reply(reply)
+	info, status, err := parseWindowsIPv4Reply(reply)
 	if err != nil {
 		t.Fatalf("parseWindowsIPv4Reply() error = %v", err)
 	}
@@ -24,8 +24,8 @@ func TestParseWindowsIPv4Reply(t *testing.T) {
 	}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("parseWindowsIPv4Reply() info = %#v, want %#v", got, want)
 	}
-	if last {
-		t.Fatal("parseWindowsIPv4Reply() last = true, want false")
+	if status != windowsIPTTLExpiredTransit {
+		t.Fatalf("unexpected ICMP status %d", status)
 	}
 }
 
@@ -33,15 +33,15 @@ func TestParseWindowsIPv4ReplyTimeout(t *testing.T) {
 	reply := make([]byte, windowsIPv4ReplyPrefixSize)
 	binary.LittleEndian.PutUint32(reply[4:8], windowsIPReqTimedOut)
 
-	info, last, err := parseWindowsIPv4Reply(reply)
+	info, status, err := parseWindowsIPv4Reply(reply)
 	if err != nil {
 		t.Fatalf("parseWindowsIPv4Reply() error = %v", err)
 	}
 	if got, want := info, (HopInfo{RTT: -1}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("parseWindowsIPv4Reply() info = %#v, want %#v", got, want)
 	}
-	if last {
-		t.Fatal("parseWindowsIPv4Reply() last = true, want false")
+	if status != windowsIPReqTimedOut {
+		t.Fatalf("unexpected ICMP status %d", status)
 	}
 }
 
@@ -55,7 +55,7 @@ func TestParseWindowsIPv6Reply(t *testing.T) {
 	binary.LittleEndian.PutUint32(reply[windowsIPv6StatusOffset:windowsIPv6StatusOffset+4], windowsIPSuccess)
 	binary.LittleEndian.PutUint32(reply[windowsIPv6RTTOffset:windowsIPv6RTTOffset+4], 9)
 
-	info, last, err := parseWindowsIPv6Reply(reply)
+	info, status, err := parseWindowsIPv6Reply(reply)
 	if err != nil {
 		t.Fatalf("parseWindowsIPv6Reply() error = %v", err)
 	}
@@ -65,8 +65,8 @@ func TestParseWindowsIPv6Reply(t *testing.T) {
 	}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("parseWindowsIPv6Reply() info = %#v, want %#v", got, want)
 	}
-	if !last {
-		t.Fatal("parseWindowsIPv6Reply() last = false, want true")
+	if status != windowsIPSuccess {
+		t.Fatalf("unexpected ICMP status %d", status)
 	}
 }
 
@@ -74,14 +74,14 @@ func TestParseWindowsIPv6ReplyTimeout(t *testing.T) {
 	reply := make([]byte, windowsIPv6ReplyPrefixSize)
 	binary.LittleEndian.PutUint32(reply[windowsIPv6StatusOffset:windowsIPv6StatusOffset+4], windowsIPReqTimedOut)
 
-	info, last, err := parseWindowsIPv6Reply(reply)
+	info, status, err := parseWindowsIPv6Reply(reply)
 	if err != nil {
 		t.Fatalf("parseWindowsIPv6Reply() error = %v", err)
 	}
 	if got, want := info, (HopInfo{RTT: -1}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("parseWindowsIPv6Reply() info = %#v, want %#v", got, want)
 	}
-	if last {
-		t.Fatal("parseWindowsIPv6Reply() last = true, want false")
+	if status != windowsIPReqTimedOut {
+		t.Fatalf("unexpected ICMP status %d", status)
 	}
 }

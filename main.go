@@ -22,6 +22,7 @@ type Report struct {
 	HasV6     bool
 	Resolvers []string
 	Test      Test
+	ECS       []ECSTest
 
 	ULLPrimary    *Ping  `json:",omitempty"`
 	ULLSecondary  *Ping  `json:",omitempty"`
@@ -44,19 +45,23 @@ type Report struct {
 }
 
 type Test struct {
-	Status   string
-	Protocol string `json:",omitempty"`
-	Client   string `json:",omitempty"`
-	Resolver string `json:",omitempty"`
-	SrcIP    string `json:",omitempty"`
-	DestIP   string `json:",omitempty"`
-	Server   string `json:",omitempty"`
+	ECSPrefix string `json:",omitempty"`
+	Status    string
+	Protocol  string `json:",omitempty"`
+	Client    string `json:",omitempty"`
+	Resolver  string `json:",omitempty"`
+	SrcIP     string `json:",omitempty"`
+	DestIP    string `json:",omitempty"`
+	Server    string `json:",omitempty"`
 }
 
 func (p Test) String() string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "status: %s\n", p.Status)
 	fmt.Fprintf(&sb, "client: %s\n", p.Client)
+	if p.ECSPrefix != "" {
+		fmt.Fprintf(&sb, "ECS prefix: %s\n", p.ECSPrefix)
+	}
 	if p.Protocol != "" {
 		fmt.Fprintf(&sb, "protocol: %s\n", p.Protocol)
 		fmt.Fprintf(&sb, "dest IP: %s\n", p.DestIP)
@@ -99,6 +104,8 @@ func main() {
 	}
 
 	var r Report
+	// Resolve the tester through the OS before installing the routing-test override.
+	r.Test = test()
 
 	if r.Resolvers = host.DNS(); len(r.Resolvers) > 0 {
 		fmt.Println("Resolvers: ", strings.Join(r.Resolvers, ", "))
@@ -110,7 +117,6 @@ func main() {
 	}
 
 	r.HasV6 = hasIPv6()
-	r.Test = test()
 	r.ULLPrimary = pop("ultra low latency primary IPv4", "ipv4.dns1.nextdns.io")
 	r.ULLSecondary = pop("ultra low latency secondary IPv4", "ipv4.dns2.nextdns.io")
 	r.Primary = pop("anycast primary IPv4", "45.90.28.0")
@@ -122,6 +128,7 @@ func main() {
 		r.Secondary6 = pop("anycast secondary IPv6", "2a07:a8c1::")
 	}
 	r.Top = pings(r.HasV6)
+	r.ECS = ecsTests(r.HasV6)
 	r.ULLPrimaryTraceroute = trace("ultra low latency primary IPv4", "ipv4.dns1.nextdns.io")
 	r.ULLSecondaryTraceroute = trace("ultra low latency secondary IPv4", "ipv4.dns2.nextdns.io")
 	r.PrimaryTraceroute = trace("anycast primary IPv4", "45.90.28.0")
